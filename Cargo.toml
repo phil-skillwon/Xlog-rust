@@ -1,0 +1,32 @@
+[package]
+name = "Xlog-rust"
+version = "0.1.0"
+edition = "2024"
+rust-version = "1.88"
+authors = ["Skillwon <skillwon@outlook.com>"]
+description = "ROS2-style frequency-controlled logging macros (ONCE, SKIPFIRST, THROTTLE, SKIPFIRST_THROTTLE) and log4rs initialization wrappers."
+license = "MIT OR Apache-2.0"
+readme = "README.md"
+repository = "https://github.com/phil-skillwon/Xlog-rust.git"
+documentation = "https://docs.rs/Xlog-rust"
+keywords = ["logging", "log4rs", "ros2", "throttle", "macro"]
+categories = ["development-tools::debugging"]
+exclude = ["/log/", "/target/"]
+
+[lib]
+name = "Xlog"
+path = "src/lib.rs"
+
+[[example]]
+name = "BasicUsage"
+path = "examples/BasicUsage.rs"
+required-features = ["yaml"]
+
+[features]
+default = ["yaml"]
+yaml = ["dep:serde_yaml"]
+
+[dependencies]
+log = "0.4"
+log4rs = "1.4"
+serde_yaml = { version = "0.9", optional = true }
