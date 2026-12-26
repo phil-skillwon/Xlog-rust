@@ -1,7 +1,11 @@
 //! ROS2 风格 20 个频率控制日志宏定义（5 级别 × 4 形态，全部直接 `#[macro_export]` 导出）。
 //!
-//! 每个宏均通过 `$crate::__private` 委托给全局共享单调时钟与无锁 CAS 判定，
-//! 调用点仅需 1~8 字节局部静态状态且展开体积最小，同时无需下游工程在 `Cargo.toml` 中引入 `log`。
+//! 每个宏均通过 `$crate::__private` 委托给全局共享单调时钟与无锁 CAS 判定：
+//! - **热路径零锁、零堆分配、极简指令体积**：
+//!   - `*_ONCE!`：已输出过直接 1 条 `Relaxed` 读短路，完全跳过 `log_enabled!`（免除 `log4rs` 的 `ArcSwap` 与 `HashMap` 查找）；
+//!   - `*_SKIPFIRST!`：首次跳过后直达 `log::log!`，免除每次冗余的双重 `log_enabled!` 查找；
+//!   - `*_THROTTLE!` / `*_SKIPFIRST_THROTTLE!`：采用单 `AtomicU64`（8 字节）与两阶段预检，窗口期内短路跳过 `log_enabled!` 与 `$target` 求值；
+//! - **精确临时借用语义**：`target:` 使用 `match` 绑定延长临时值生命周期，支持 `format!(...).as_str()` 与 `&String` 自动解引用，且在级别关闭或被限频拦截时**零求值**。
 
 #[doc(hidden)]
 #[macro_export]
@@ -10,14 +14,26 @@ macro_rules! __xlog_once
     (target: $target:expr, $level:expr, $($arg:tt)+) =>
     {
         {
-            let __xlog_target: &str = $target;
-            if $crate::__private::log::log_enabled!(target: __xlog_target, $level)
+            let __xlog_lvl = $level;
+            if __xlog_lvl <= $crate::__private::log::STATIC_MAX_LEVEL
             {
-                static __XLOG_ONCE_LOGGED: ::std::sync::atomic::AtomicBool =
-                    ::std::sync::atomic::AtomicBool::new(false);
-                if $crate::__private::once_should_log(&__XLOG_ONCE_LOGGED)
+                static __XLOG_ONCE_LOGGED: $crate::__private::AtomicBool =
+                    $crate::__private::AtomicBool::new(false);
+                if !__XLOG_ONCE_LOGGED.load($crate::__private::Ordering::Relaxed)
+                    && __xlog_lvl <= $crate::__private::log::max_level()
                 {
-                    $crate::__private::log::log!(target: __xlog_target, $level, $($arg)+);
+                    match $target
+                    {
+                        __xlog_target =>
+                        {
+                            let __xlog_target: &str = __xlog_target;
+                            if $crate::__private::log::log_enabled!(target: __xlog_target, __xlog_lvl)
+                                && $crate::__private::once_should_log(&__XLOG_ONCE_LOGGED)
+                            {
+                                $crate::__private::log::log!(target: __xlog_target, __xlog_lvl, $($arg)+);
+                            }
+                        }
+                    }
                 }
             }
         }
@@ -25,13 +41,17 @@ macro_rules! __xlog_once
     ($level:expr, $($arg:tt)+) =>
     {
         {
-            if $crate::__private::log::log_enabled!($level)
+            let __xlog_lvl = $level;
+            if __xlog_lvl <= $crate::__private::log::STATIC_MAX_LEVEL
             {
-                static __XLOG_ONCE_LOGGED: ::std::sync::atomic::AtomicBool =
-                    ::std::sync::atomic::AtomicBool::new(false);
-                if $crate::__private::once_should_log(&__XLOG_ONCE_LOGGED)
+                static __XLOG_ONCE_LOGGED: $crate::__private::AtomicBool =
+                    $crate::__private::AtomicBool::new(false);
+                if !__XLOG_ONCE_LOGGED.load($crate::__private::Ordering::Relaxed)
+                    && __xlog_lvl <= $crate::__private::log::max_level()
+                    && $crate::__private::log::log_enabled!(__xlog_lvl)
+                    && $crate::__private::once_should_log(&__XLOG_ONCE_LOGGED)
                 {
-                    $crate::__private::log::log!($level, $($arg)+);
+                    $crate::__private::log::log!(__xlog_lvl, $($arg)+);
                 }
             }
         }
@@ -45,14 +65,37 @@ macro_rules! __xlog_skipfirst
     (target: $target:expr, $level:expr, $($arg:tt)+) =>
     {
         {
-            let __xlog_target: &str = $target;
-            if $crate::__private::log::log_enabled!(target: __xlog_target, $level)
+            let __xlog_lvl = $level;
+            if __xlog_lvl <= $crate::__private::log::STATIC_MAX_LEVEL
+                && __xlog_lvl <= $crate::__private::log::max_level()
             {
-                static __XLOG_SKIPFIRST_DONE: ::std::sync::atomic::AtomicBool =
-                    ::std::sync::atomic::AtomicBool::new(false);
-                if $crate::__private::skipfirst_should_log(&__XLOG_SKIPFIRST_DONE)
+                static __XLOG_SKIPFIRST_DONE: $crate::__private::AtomicBool =
+                    $crate::__private::AtomicBool::new(false);
+                if __XLOG_SKIPFIRST_DONE.load($crate::__private::Ordering::Relaxed)
                 {
-                    $crate::__private::log::log!(target: __xlog_target, $level, $($arg)+);
+                    match $target
+                    {
+                        __xlog_target =>
+                        {
+                            let __xlog_target: &str = __xlog_target;
+                            $crate::__private::log::log!(target: __xlog_target, __xlog_lvl, $($arg)+);
+                        }
+                    }
+                }
+                else
+                {
+                    match $target
+                    {
+                        __xlog_target =>
+                        {
+                            let __xlog_target: &str = __xlog_target;
+                            if $crate::__private::log::log_enabled!(target: __xlog_target, __xlog_lvl)
+                                && $crate::__private::skipfirst_should_log(&__XLOG_SKIPFIRST_DONE)
+                            {
+                                $crate::__private::log::log!(target: __xlog_target, __xlog_lvl, $($arg)+);
+                            }
+                        }
+                    }
                 }
             }
         }
@@ -60,13 +103,20 @@ macro_rules! __xlog_skipfirst
     ($level:expr, $($arg:tt)+) =>
     {
         {
-            if $crate::__private::log::log_enabled!($level)
+            let __xlog_lvl = $level;
+            if __xlog_lvl <= $crate::__private::log::STATIC_MAX_LEVEL
+                && __xlog_lvl <= $crate::__private::log::max_level()
             {
-                static __XLOG_SKIPFIRST_DONE: ::std::sync::atomic::AtomicBool =
-                    ::std::sync::atomic::AtomicBool::new(false);
-                if $crate::__private::skipfirst_should_log(&__XLOG_SKIPFIRST_DONE)
+                static __XLOG_SKIPFIRST_DONE: $crate::__private::AtomicBool =
+                    $crate::__private::AtomicBool::new(false);
+                if __XLOG_SKIPFIRST_DONE.load($crate::__private::Ordering::Relaxed)
                 {
-                    $crate::__private::log::log!($level, $($arg)+);
+                    $crate::__private::log::log!(__xlog_lvl, $($arg)+);
+                }
+                else if $crate::__private::log::log_enabled!(__xlog_lvl)
+                    && $crate::__private::skipfirst_should_log(&__XLOG_SKIPFIRST_DONE)
+                {
+                    $crate::__private::log::log!(__xlog_lvl, $($arg)+);
                 }
             }
         }
@@ -80,14 +130,43 @@ macro_rules! __xlog_throttle
     (target: $target:expr, $level:expr, $period_ms:expr, $($arg:tt)+) =>
     {
         {
-            let __xlog_target: &str = $target;
-            if $crate::__private::log::log_enabled!(target: __xlog_target, $level)
+            let __xlog_lvl = $level;
+            if __xlog_lvl <= $crate::__private::log::STATIC_MAX_LEVEL
+                && __xlog_lvl <= $crate::__private::log::max_level()
             {
-                static __XLOG_THROTTLE_LAST_NS: ::std::sync::atomic::AtomicU64 =
-                    ::std::sync::atomic::AtomicU64::new(0);
-                if $crate::__private::throttle_should_log_now(&__XLOG_THROTTLE_LAST_NS, $period_ms)
+                static __XLOG_THROTTLE_LAST_NS: $crate::__private::AtomicU64 =
+                    $crate::__private::AtomicU64::new(0);
+                let __xlog_period: u64 = $period_ms;
+                if __xlog_period == 0
                 {
-                    $crate::__private::log::log!(target: __xlog_target, $level, $($arg)+);
+                    match $target
+                    {
+                        __xlog_target =>
+                        {
+                            let __xlog_target: &str = __xlog_target;
+                            $crate::__private::log::log!(target: __xlog_target, __xlog_lvl, $($arg)+);
+                        }
+                    }
+                }
+                else if let ::core::option::Option::Some(__xlog_hint) =
+                    $crate::__private::throttle_precheck(&__XLOG_THROTTLE_LAST_NS, __xlog_period)
+                {
+                    match $target
+                    {
+                        __xlog_target =>
+                        {
+                            let __xlog_target: &str = __xlog_target;
+                            if $crate::__private::log::log_enabled!(target: __xlog_target, __xlog_lvl)
+                                && $crate::__private::throttle_commit(
+                                    &__XLOG_THROTTLE_LAST_NS,
+                                    __xlog_hint,
+                                    __xlog_period,
+                                )
+                            {
+                                $crate::__private::log::log!(target: __xlog_target, __xlog_lvl, $($arg)+);
+                            }
+                        }
+                    }
                 }
             }
         }
@@ -95,13 +174,29 @@ macro_rules! __xlog_throttle
     ($level:expr, $period_ms:expr, $($arg:tt)+) =>
     {
         {
-            if $crate::__private::log::log_enabled!($level)
+            let __xlog_lvl = $level;
+            if __xlog_lvl <= $crate::__private::log::STATIC_MAX_LEVEL
+                && __xlog_lvl <= $crate::__private::log::max_level()
             {
-                static __XLOG_THROTTLE_LAST_NS: ::std::sync::atomic::AtomicU64 =
-                    ::std::sync::atomic::AtomicU64::new(0);
-                if $crate::__private::throttle_should_log_now(&__XLOG_THROTTLE_LAST_NS, $period_ms)
+                static __XLOG_THROTTLE_LAST_NS: $crate::__private::AtomicU64 =
+                    $crate::__private::AtomicU64::new(0);
+                let __xlog_period: u64 = $period_ms;
+                if __xlog_period == 0
                 {
-                    $crate::__private::log::log!($level, $($arg)+);
+                    $crate::__private::log::log!(__xlog_lvl, $($arg)+);
+                }
+                else if let ::core::option::Option::Some(__xlog_hint) =
+                    $crate::__private::throttle_precheck(&__XLOG_THROTTLE_LAST_NS, __xlog_period)
+                {
+                    if $crate::__private::log::log_enabled!(__xlog_lvl)
+                        && $crate::__private::throttle_commit(
+                            &__XLOG_THROTTLE_LAST_NS,
+                            __xlog_hint,
+                            __xlog_period,
+                        )
+                    {
+                        $crate::__private::log::log!(__xlog_lvl, $($arg)+);
+                    }
                 }
             }
         }
@@ -115,20 +210,45 @@ macro_rules! __xlog_skipfirst_throttle
     (target: $target:expr, $level:expr, $period_ms:expr, $($arg:tt)+) =>
     {
         {
-            let __xlog_target: &str = $target;
-            if $crate::__private::log::log_enabled!(target: __xlog_target, $level)
+            let __xlog_lvl = $level;
+            if __xlog_lvl <= $crate::__private::log::STATIC_MAX_LEVEL
+                && __xlog_lvl <= $crate::__private::log::max_level()
             {
-                static __XLOG_SF_DONE: ::std::sync::atomic::AtomicBool =
-                    ::std::sync::atomic::AtomicBool::new(false);
-                static __XLOG_SF_LAST_NS: ::std::sync::atomic::AtomicU64 =
-                    ::std::sync::atomic::AtomicU64::new(0);
-                if $crate::__private::skipfirst_throttle_should_log_now(
-                    &__XLOG_SF_DONE,
-                    &__XLOG_SF_LAST_NS,
-                    $period_ms,
-                )
+                static __XLOG_SF_STATE: $crate::__private::AtomicU64 =
+                    $crate::__private::AtomicU64::new(0);
+                let __xlog_period: u64 = $period_ms;
+                if __xlog_period == 0
+                    && __XLOG_SF_STATE.load($crate::__private::Ordering::Relaxed)
+                        != $crate::__private::STATE_UNSEEN
                 {
-                    $crate::__private::log::log!(target: __xlog_target, $level, $($arg)+);
+                    match $target
+                    {
+                        __xlog_target =>
+                        {
+                            let __xlog_target: &str = __xlog_target;
+                            $crate::__private::log::log!(target: __xlog_target, __xlog_lvl, $($arg)+);
+                        }
+                    }
+                }
+                else if let ::core::option::Option::Some(__xlog_hint) =
+                    $crate::__private::skipfirst_throttle_precheck(&__XLOG_SF_STATE, __xlog_period)
+                {
+                    match $target
+                    {
+                        __xlog_target =>
+                        {
+                            let __xlog_target: &str = __xlog_target;
+                            if $crate::__private::log::log_enabled!(target: __xlog_target, __xlog_lvl)
+                                && $crate::__private::skipfirst_throttle_commit(
+                                    &__XLOG_SF_STATE,
+                                    __xlog_hint,
+                                    __xlog_period,
+                                )
+                            {
+                                $crate::__private::log::log!(target: __xlog_target, __xlog_lvl, $($arg)+);
+                            }
+                        }
+                    }
                 }
             }
         }
@@ -136,19 +256,31 @@ macro_rules! __xlog_skipfirst_throttle
     ($level:expr, $period_ms:expr, $($arg:tt)+) =>
     {
         {
-            if $crate::__private::log::log_enabled!($level)
+            let __xlog_lvl = $level;
+            if __xlog_lvl <= $crate::__private::log::STATIC_MAX_LEVEL
+                && __xlog_lvl <= $crate::__private::log::max_level()
             {
-                static __XLOG_SF_DONE: ::std::sync::atomic::AtomicBool =
-                    ::std::sync::atomic::AtomicBool::new(false);
-                static __XLOG_SF_LAST_NS: ::std::sync::atomic::AtomicU64 =
-                    ::std::sync::atomic::AtomicU64::new(0);
-                if $crate::__private::skipfirst_throttle_should_log_now(
-                    &__XLOG_SF_DONE,
-                    &__XLOG_SF_LAST_NS,
-                    $period_ms,
-                )
+                static __XLOG_SF_STATE: $crate::__private::AtomicU64 =
+                    $crate::__private::AtomicU64::new(0);
+                let __xlog_period: u64 = $period_ms;
+                if __xlog_period == 0
+                    && __XLOG_SF_STATE.load($crate::__private::Ordering::Relaxed)
+                        != $crate::__private::STATE_UNSEEN
                 {
-                    $crate::__private::log::log!($level, $($arg)+);
+                    $crate::__private::log::log!(__xlog_lvl, $($arg)+);
+                }
+                else if let ::core::option::Option::Some(__xlog_hint) =
+                    $crate::__private::skipfirst_throttle_precheck(&__XLOG_SF_STATE, __xlog_period)
+                {
+                    if $crate::__private::log::log_enabled!(__xlog_lvl)
+                        && $crate::__private::skipfirst_throttle_commit(
+                            &__XLOG_SF_STATE,
+                            __xlog_hint,
+                            __xlog_period,
+                        )
+                    {
+                        $crate::__private::log::log!(__xlog_lvl, $($arg)+);
+                    }
                 }
             }
         }

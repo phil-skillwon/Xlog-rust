@@ -1,0 +1,19 @@
+[package]
+name = "xlog-py"
+version = "0.1.0"
+edition = "2024"
+rust-version = "1.88"
+authors = ["Skillwon <skillwon@outlook.com>"]
+description = "Python PyO3 (abi3-py39) native bindings for Xlog-rust."
+license = "MIT OR Apache-2.0"
+publish = false
+
+[lib]
+name = "_native"
+path = "src/lib.rs"
+crate-type = ["cdylib"]
+doc = false
+
+[dependencies]
+Xlog-rust = { path = "../..", features = ["yaml"] }
+pyo3 = { version = "0.30", features = ["extension-module", "abi3-py39"] }

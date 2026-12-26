@@ -1,4 +1,4 @@
-//! 外部集成测试：模拟第三方工程仅依赖 `xlog-rs`（不直接 `use log`），
+//! 外部集成测试：模拟第三方工程仅依赖 `Xlog-rust`（不直接 `use log`），
 //! 验证 `Proxy.rs` 单条 `pub use Xlog::{...};` 与全部 25 个全大写宏的精确行为。
 
 #[allow(non_snake_case)]
@@ -332,4 +332,102 @@ fn concurrent_threads_respect_strict_macro_counts()
     assert_eq!(logs.iter().filter(|r| r.target == "conc.skip").count(), THREADS - 1);
     assert_eq!(logs.iter().filter(|r| r.target == "conc.thr").count(), 1);
     assert_eq!(logs.iter().filter(|r| r.target == "conc.sfthr").count(), 1);
+}
+
+#[test]
+fn target_temporary_lifetime_and_short_circuit_evaluation_work()
+{
+    let (_guard, logger) = acquire_capture_guard();
+
+    // 1) 验证临时 String 的 .as_str() 与 &String 借用在四类宏中均能合法编译与运行（修复原 E0716 BUG）
+    let owned = String::from("owned.target");
+    for iter in 0..2
+    {
+        INFO_ONCE!(target: format!("dyn.{}", 1).as_str(), "temp once {iter}");
+        WARN_SKIPFIRST!(target: &owned, "owned skip {iter}");
+        WARN_SKIPFIRST!(target: format!("dyn.{}", 2).as_str(), "temp skip {iter}");
+        ERROR_THROTTLE!(target: format!("dyn.{}", 3).as_str(), 1000, "temp thr {iter}");
+        DEBUG_SKIPFIRST_THROTTLE!(target: format!("dyn.{}", 4).as_str(), 1000, "temp sfthr {iter}");
+    }
+
+    let logs = take_records(logger);
+    // iter=0: ONCE(dyn.1) + THROTTLE(dyn.3) = 2条
+    // iter=1: SKIPFIRST(&owned) + SKIPFIRST(dyn.2) + SKIPFIRST_THROTTLE(dyn.4) = 3条
+    assert_eq!(logs.len(), 5);
+    assert_eq!(logs[0].target, "dyn.1");
+    assert_eq!(logs[1].target, "dyn.3");
+    assert_eq!(logs[2].target, "owned.target");
+    assert_eq!(logs[3].target, "dyn.2");
+    assert_eq!(logs[4].target, "dyn.4");
+
+    // 2) 验证关闭级别、ONCE 已触发、THROTTLE 窗口期内均完全短路不求值 target 表达式
+    log_backend::set_max_level(log_backend::LevelFilter::Warn);
+    let mut disabled_target_evals = 0usize;
+    for _ in 0..5
+    {
+        INFO_ONCE!(target: {
+            disabled_target_evals += 1;
+            "never.eval"
+        }, "disabled");
+        DEBUG_THROTTLE!(target: {
+            disabled_target_evals += 1;
+            "never.eval"
+        }, 100, "disabled");
+        TRACE_SKIPFIRST!(target: {
+            disabled_target_evals += 1;
+            "never.eval"
+        }, "disabled");
+        DEBUG_SKIPFIRST_THROTTLE!(target: {
+            disabled_target_evals += 1;
+            "never.eval"
+        }, 100, "disabled");
+    }
+    assert_eq!(disabled_target_evals, 0);
+
+    // 3) 开启后，ONCE 仅求值 target 1 次；THROTTLE 窗口期内后续命中不求值 target
+    log_backend::set_max_level(log_backend::LevelFilter::Trace);
+    let mut once_target_evals = 0usize;
+    let mut throttle_target_evals = 0usize;
+    for i in 0..5
+    {
+        INFO_ONCE!(target: {
+            once_target_evals += 1;
+            "eval.once"
+        }, "once {i}");
+        INFO_THROTTLE!(target: {
+            throttle_target_evals += 1;
+            "eval.thr"
+        }, 60_000, "thr {i}");
+    }
+    assert_eq!(once_target_evals, 1);
+    assert_eq!(throttle_target_evals, 1);
+    let eval_logs = take_records(logger);
+    assert_eq!(eval_logs.len(), 2);
+}
+
+#[test]
+fn skipfirst_disabled_level_does_not_consume_first_skip()
+{
+    let (_guard, logger) = acquire_capture_guard();
+    log_backend::set_max_level(log_backend::LevelFilter::Warn);
+
+    for i in 0..3
+    {
+        INFO_SKIPFIRST!("should not consume {i}");
+        INFO_SKIPFIRST_THROTTLE!(1000, "should not consume sfthr {i}");
+    }
+    assert_eq!(take_records(logger), Vec::new());
+
+    log_backend::set_max_level(log_backend::LevelFilter::Trace);
+    for i in 0..3
+    {
+        INFO_SKIPFIRST!("after enable {i}");
+        INFO_SKIPFIRST_THROTTLE!(60_000, "after enable sfthr {i}");
+    }
+    let logs = take_records(logger);
+    // SKIPFIRST: i=0 跳过，i=1、2 输出（2条）；SKIPFIRST_THROTTLE: i=0 跳过，i=1 输出，i=2 限流（1条）
+    assert_eq!(logs.len(), 3);
+    assert_eq!(logs[0].message, "after enable 1");
+    assert_eq!(logs[1].message, "after enable sfthr 1");
+    assert_eq!(logs[2].message, "after enable 2");
 }

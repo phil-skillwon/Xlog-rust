@@ -1,0 +1,18 @@
+[package]
+name = "xlog-c"
+version = "0.1.0"
+edition = "2024"
+rust-version = "1.88"
+authors = ["Skillwon <skillwon@outlook.com>"]
+description = "C/C++ C-ABI dynamic and static library bindings for Xlog-rust."
+license = "MIT OR Apache-2.0"
+publish = false
+
+[lib]
+name = "Xlog"
+path = "src/lib.rs"
+crate-type = ["cdylib", "staticlib"]
+doc = false
+
+[dependencies]
+Xlog-rust = { path = "../..", features = ["yaml"] }

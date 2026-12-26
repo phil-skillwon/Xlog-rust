@@ -1,5 +1,10 @@
 /target/
 /Cargo.lock
 /log/
+/dist/
+/.venv/
 *.log
 *.log.*
+__pycache__/
+*.py[cod]
+*.egg-info/

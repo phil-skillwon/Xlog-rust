@@ -1,4 +1,4 @@
-//! 演示 `xlog-rs`（`Xlog`）初始化与 ROS2 风格限频日志宏的基本用法。
+//! 演示 `Xlog-rust`（`Xlog`）初始化、刷盘与 ROS2 风格限频日志宏的基本用法。
 
 use std::thread;
 use std::time::Duration;
@@ -33,5 +33,6 @@ fn main() -> Xlog::LogResult
         thread::sleep(Duration::from_millis(35));
     }
 
+    Xlog::flush();
     Ok(())
 }

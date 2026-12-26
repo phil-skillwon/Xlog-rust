@@ -11,7 +11,12 @@ repository = "https://github.com/phil-skillwon/Xlog-rust.git"
 documentation = "https://docs.rs/Xlog-rust"
 keywords = ["logging", "log4rs", "ros2", "throttle", "macro"]
 categories = ["development-tools::debugging"]
-exclude = ["/log/", "/target/"]
+exclude = ["/log/", "/target/", "/dist/", "/.venv/", "/bindings/", "/scripts/"]
+
+[workspace]
+members = [".", "bindings/c", "bindings/python"]
+default-members = ["."]
+resolver = "3"
 
 [lib]
 name = "Xlog"
@@ -22,6 +27,12 @@ name = "BasicUsage"
 path = "examples/BasicUsage.rs"
 required-features = ["yaml"]
 
+[[bench]]
+name = "HotPathBench"
+path = "benches/HotPathBench.rs"
+harness = false
+test = false
+
 [features]
 default = ["yaml"]
 yaml = ["dep:serde_yaml"]
@@ -30,3 +41,8 @@ yaml = ["dep:serde_yaml"]
 log = "0.4"
 log4rs = "1.4"
 serde_yaml = { version = "0.9", optional = true }
+
+[profile.release]
+lto = "thin"
+codegen-units = 1
+strip = "debuginfo"
