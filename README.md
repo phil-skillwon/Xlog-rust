@@ -54,6 +54,8 @@ fn main() -> Xlog::LogResult
         DEBUG_SKIPFIRST_THROTTLE!(1000, "skip first, then throttle 1000ms: iter={iter}");
     }
 
+    // 可选：log4rs 内置 console/file/rolling_file 每条写入自动刷盘，可省略；
+    // 若通过 init_config / Deserializers 接入自定义缓冲或异步 appender，建议退出前调用。
     Xlog::flush();
     Ok(())
 }
@@ -74,7 +76,7 @@ int main(void) {
         INFO_ONCE("first hit only: %d", i);
         WARN_THROTTLE(1000, "throttled: %d", i);
     }
-    xlog_flush();
+    xlog_flush(); /* 可选：仅自定义缓冲/异步 appender 退出前需要，内置 file/console 可省略 */
     return 0;
 }
 ```
@@ -101,7 +103,7 @@ for i in range(100):
     Xlog.error_throttle(1000, "throttled: %d", i)
     Xlog.debug_skipfirst_throttle(1000, "skipfirst+throttle: %d", i)
 
-Xlog.flush()
+Xlog.flush()  # 可选：仅自定义缓冲/异步 appender 退出前需要，内置 file/console 可省略
 ```
 
 ## 构建、测试与一键离线打包

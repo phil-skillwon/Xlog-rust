@@ -337,7 +337,11 @@ pub fn handle() -> Option<Handle>
     GLOBAL_HANDLE.get().cloned()
 }
 
-/// 刷新当前全局日志器关联的全部 appender 缓冲区（进程退出、崩溃钩子或关键节点前建议调用）。
+/// 刷新当前全局日志器关联的全部 appender 缓冲区。
+///
+/// 注：`log4rs` 内置的 `console`/`file`/`rolling_file` appender 每次写入均已自动刷盘，常规场景可省略；
+/// 当通过 [`init_config`] 或 [`init_file_with_deserializers`] 挂载自定义缓冲/异步 appender 时，
+/// 建议在进程退出、崩溃钩子或关键节点前调用。
 pub fn flush()
 {
     log::logger().flush();

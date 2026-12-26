@@ -33,6 +33,7 @@ fn main() -> Xlog::LogResult
         thread::sleep(Duration::from_millis(35));
     }
 
+    // 可选：内置 console/file/rolling_file 自动刷盘；接入自定义缓冲/异步 appender 时建议退出前调用。
     Xlog::flush();
     Ok(())
 }
