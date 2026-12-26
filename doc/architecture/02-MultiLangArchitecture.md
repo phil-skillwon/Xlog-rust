@@ -1,6 +1,6 @@
 # Xlog-rust 多语言统一架构设计（Rust + C/C++ + Python）
 
-> 适用版本：`Xlog-rust v0.1.0`
+> 适用版本：`Xlog-rust v0.1.2`
 
 ---
 

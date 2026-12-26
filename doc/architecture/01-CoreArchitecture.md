@@ -1,6 +1,6 @@
 # Xlog-rust 核心架构设计文档
 
-> 适用版本：`Xlog-rust v0.1.0`（Rust 库名 `Xlog`，Edition 2024，MSRV `1.88`）
+> 适用版本：`Xlog-rust v0.1.2`（Rust 库名 `Xlog`，Edition 2024，MSRV `1.88`）
 
 ---
 

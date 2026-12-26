@@ -9,7 +9,7 @@
 采用 **PyO3 原生 CPython 扩展 + `maturin` 混合包布局 + `abi3-py39` 稳定 ABI**：
 
 1. **一次构建，跨 6+ 个 Python 小版本离线通用**：
-   - 启用 `pyo3 = { features = ["extension-module", "abi3-py39"] }` 后，产出的离线包为 `xlog-0.1.0-cp39-abi3-manylinux_...whl`（Linux 实测仅 **~700 KB**）；
+   - 启用 `pyo3 = { features = ["extension-module", "abi3-py39"] }` 后，产出的离线包为 `xlog-0.1.2-cp39-abi3-manylinux_...whl`（Linux 实测仅 **~700 KB**）；
    - 同一份 `.whl` 文件可直接离线安装至同架构下的 **CPython 3.9、3.10、3.11、3.12、3.13、3.14+**，彻底消除“每个 Python 小版本单独编一个 Wheel”的维护爆炸；
    - 构建主机无需安装 `libpython3-dev` 头文件与 `libpython.so`。
 2. **GIL 友好设计**：

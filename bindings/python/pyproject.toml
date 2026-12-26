@@ -4,7 +4,7 @@ build-backend = "maturin"
 
 [project]
 name = "Xlog"
-version = "0.1.0"
+version = "0.1.2"
 description = "ROS2-style frequency-controlled logging library powered by Rust log4rs"
 readme = "../../README.md"
 requires-python = ">=3.9"

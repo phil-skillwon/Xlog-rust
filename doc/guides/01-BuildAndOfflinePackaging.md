@@ -1,6 +1,6 @@
 # 四端构建、验证与离线打包分发指南
 
-> 适用版本：`Xlog-rust v0.1.0`
+> 适用版本：`Xlog-rust v0.1.2`
 
 ---
 
@@ -53,7 +53,7 @@ python3 -m pip --python .venv/bin/python install pip maturin
 
 ```text
 dist/
-├── Xlog-c-0.1.0-linux-x86_64.tar.gz          # C/C++ 一体化离线压缩包（约 3.1 MB，解压即用）
+├── Xlog-c-0.1.2-linux-x86_64.tar.gz          # C/C++ 一体化离线压缩包（约 3.1 MB，解压即用）
 ├── c/
 │   ├── include/
 │   │   ├── Xlog.h                             # C99+/C++11+ 独立头文件
@@ -64,7 +64,7 @@ dist/
 │   └── cmake/
 │       └── XlogConfig.cmake                   # CMake find_package(Xlog) 配置文件（支持 Linux/Win MSVC/MinGW）
 └── python/
-    └── xlog-0.1.0-cp39-abi3-manylinux_2_34_x86_64.whl  # Python 3.9–3.14+ 离线 Wheel（约 700 KB）
+    └── xlog-0.1.2-cp39-abi3-manylinux_2_34_x86_64.whl  # Python 3.9–3.14+ 离线 Wheel（约 700 KB）
 ```
 
 ---
@@ -80,7 +80,7 @@ dist/
 pip install --no-index --find-links ./python Xlog
 
 # 或直接指定 wheel 文件路径
-pip install --no-deps ./xlog-0.1.0-cp39-abi3-manylinux_2_34_x86_64.whl
+pip install --no-deps ./xlog-0.1.2-cp39-abi3-manylinux_2_34_x86_64.whl
 
 # 快速冒烟验证
 python3 -c "import Xlog; print('Xlog version:', Xlog.__version__)"
@@ -90,7 +90,7 @@ python3 -c "import Xlog; print('Xlog version:', Xlog.__version__)"
 
 ### 3.2 C / C++ 离线接入
 
-将 `dist/Xlog-c-0.1.0-<os>-<arch>.tar.gz` 解压至目标工程的 `third_party/Xlog/`：
+将 `dist/Xlog-c-0.1.2-<os>-<arch>.tar.gz` 解压至目标工程的 `third_party/Xlog/`：
 
 ```bash
 # 方式 1：GCC 动态链接
